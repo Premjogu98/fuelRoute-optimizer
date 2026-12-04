@@ -1,0 +1,16 @@
+**
+!requirements.txt
+!requirements-dev.txt
+!pyproject.toml
+!manage.py
+!config/
+!config/**/
+!config/**/*.py
+!routes/
+!routes/**/
+!routes/**/*.py
+
+!routes/templates/**/*.html
+!routes/static/**/*.js
+!routes/static/**/*.css
+**/__pycache__/

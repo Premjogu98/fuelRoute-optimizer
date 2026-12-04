@@ -1,0 +1,23 @@
+name: fuelroute-optimizer
+
+services:
+  web:
+    build: .
+    environment:
+      FUELROUTE_DEBUG: "${FUELROUTE_DEBUG:-1}"
+      FUELROUTE_ALLOWED_HOSTS: "${FUELROUTE_ALLOWED_HOSTS:-localhost,127.0.0.1}"
+      FUELROUTE_SECRET_KEY: "${FUELROUTE_SECRET_KEY:-}"
+      FUELROUTE_DB_PATH: /var/lib/fuelroute/db.sqlite3
+      FUELROUTE_GEOCODER_URL: "${FUELROUTE_GEOCODER_URL:-https://photon.komoot.io}"
+      FUELROUTE_ROUTER_URL: "${FUELROUTE_ROUTER_URL:-https://routing.openstreetmap.de/routed-car}"
+      FUELROUTE_HTTP_TIMEOUT: "${FUELROUTE_HTTP_TIMEOUT:-12}"
+      FUELROUTE_REQUEST_INTERVAL: "${FUELROUTE_REQUEST_INTERVAL:-1}"
+      FUELROUTE_CORRIDOR_MILES: "${FUELROUTE_CORRIDOR_MILES:-1}"
+      FUELROUTE_USER_AGENT: "${FUELROUTE_USER_AGENT:-FuelRouteOptimizer/1.0 (local Django take-home demo)}"
+    ports:
+      - "127.0.0.1:${FUELROUTE_PORT:-8000}:8000"
+    volumes:
+      - sqlite-data:/var/lib/fuelroute
+
+volumes:
+  sqlite-data:

@@ -1,0 +1,13 @@
+/.env
+/.env.*
+!/.env.example
+/.venv/
+/data/
+*.csv
+*.sqlite3
+*.sqlite3-*
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.pytest_cache/
+.coverage
