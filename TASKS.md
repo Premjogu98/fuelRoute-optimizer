@@ -14,11 +14,14 @@
 ## Verification
 
 - Gmail recorded SPF, DKIM, and DMARC passes for the Teamtailor message. The strict plain-text audit parsed all 8,151 attachment rows. See [data audit and decisions](DECISIONS.md).
-- Loaded 576 verified station coordinates into the local Docker volume. There are 6,050 unresolved US station IDs in the supplied catalog.
-- Docker build, package dependency check, Django check, migration consistency, Ruff lint and formatting, and all 20 tests passed. The independent optimizer test covers 100 seeded cases.
+- Expanded the local SQLite catalog from 576 to 1,913 US stations using public operator data. There are 4,713 unresolved US IDs in the original CSV.
+- Docker build, package dependency check, Django check, migration consistency, Ruff lint and formatting, and all 23 tests passed. The tests cover truncated upstream bodies, timeout while reading an upstream error, and the operator coordinate join. The independent optimizer test covers 100 seeded cases.
 - Live Los Angeles–San Diego and Los Angeles–New York requests succeeded. The cold requests used two geocoding calls and one directions call each. Repeated requests made zero upstream calls. See [benchmark results](docs/BENCHMARKS.md).
 - Verified the local map in Chromium with live map tiles, the coast-to-coast route, 11 fuel stop entries and markers, and a mobile viewport.
 - Ran the Postman collection in Newman against the Docker service. All four requests and four assertions passed.
+- Retested the Docker map with `DEBUG=0`. The page, JavaScript, and stylesheet each returned HTTP 200.
+- With the expanded catalog, Los Angeles–New York returned 12 fuel stops. Seattle–San Francisco returned the driving route and reported a 548.556-mile gap beyond the Halsey station. Both cold requests used two geocoding calls and one routing call.
+- Chromium verified both updated map responses, including the route and gap message for Seattle–San Francisco.
 
 ## Submission items
 

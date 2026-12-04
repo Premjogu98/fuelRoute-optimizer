@@ -19,6 +19,25 @@ SOURCES = {
     "bts-0.json": f"{NTAD}0",
     "bts-1.json": f"{NTAD}1000",
 }
+PLACES = "https://data.alltheplaces.xyz/runs/latest/output"
+SOURCES.update(
+    {
+        f"{feed}.geojson": f"{PLACES}/{feed}.geojson"
+        for feed in (
+            "loves_us",
+            "pilot_flying_j",
+            "travelcenters_of_america_us",
+            "kwik_trip",
+            "circle_k",
+            "maverik",
+            "road_ranger_us",
+            "allsups_yesway_us",
+            "speedway_us",
+            "chevron_us",
+            "caseys_general_store_us",
+        )
+    }
+)
 MAX_BYTES = 10 * 1024 * 1024
 
 

@@ -8,11 +8,8 @@ class RouteRequest(serializers.Serializer):
     def to_internal_value(self, data):
         if isinstance(data, dict):
             for field in self.fields:
-                if (
-                    field in data
-                    and data[field] is not None
-                    and not isinstance(data[field], str)
-                ):
+                value = data.get(field)
+                if value is not None and not isinstance(value, str):
                     raise serializers.ValidationError(
                         {field: "Enter a location as text."}
                     )

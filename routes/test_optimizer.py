@@ -27,7 +27,7 @@ def candidate(mile, price, ident=1):
 
 
 def reference_cost(destination, candidates, initial):
-    # Inputs use whole gallons between stations. The independent oracle enumerates pump levels.
+    # The reference solver tries every whole-gallon purchase at each stop.
     states = {int(initial): Decimal(0)}
     last = 0
     for mile, price in [(int(c.mile), c.station.price) for c in candidates] + [

@@ -3,6 +3,7 @@ import json
 import math
 import time
 from dataclasses import dataclass
+from http.client import HTTPException
 from threading import Lock
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -59,22 +60,23 @@ class RouteProvider:
             _last_request[kind] = time.monotonic()
             self.calls[kind] += 1
             try:
-                with urlopen(
-                    request, timeout=settings.FUELROUTE_HTTP_TIMEOUT
-                ) as response:
+                try:
+                    response = urlopen(request, timeout=settings.FUELROUTE_HTTP_TIMEOUT)
+                except HTTPError as exc:
+                    response = exc
+                with response:
+                    if isinstance(response, HTTPError):
+                        if response.code in (429, 503):
+                            raise RouteError(
+                                "provider_unavailable",
+                                f"The {kind} provider is busy.",
+                                503,
+                            ) from response
+                        if kind != "routing" or response.code != 400:
+                            raise RouteError(
+                                "provider_error", f"The {kind} provider failed.", 502
+                            ) from response
                     raw = response.read(MAX_JSON_BYTES + 1)
-            except HTTPError as exc:
-                if kind == "routing" and exc.code == 400:
-                    with exc:
-                        raw = exc.read(MAX_JSON_BYTES + 1)
-                elif exc.code in (429, 503):
-                    raise RouteError(
-                        "provider_unavailable", f"The {kind} provider is busy.", 503
-                    ) from exc
-                else:
-                    raise RouteError(
-                        "provider_error", f"The {kind} provider failed.", 502
-                    ) from exc
             except TimeoutError as exc:
                 raise RouteError(
                     "provider_timeout", f"The {kind} provider timed out.", 504
@@ -86,6 +88,12 @@ class RouteProvider:
                     ) from exc
                 raise RouteError(
                     "provider_unavailable", f"The {kind} provider is unavailable.", 503
+                ) from exc
+            except HTTPException as exc:
+                raise RouteError(
+                    "provider_response",
+                    f"The {kind} provider returned an incomplete or invalid HTTP response.",
+                    502,
                 ) from exc
         try:
             if len(raw) <= MAX_JSON_BYTES:

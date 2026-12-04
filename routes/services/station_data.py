@@ -126,7 +126,26 @@ def branch_key(name, city, state, branch=None):
     ):
         brand = "ta-petro"
     else:
-        return None
+        brand = next(
+            (
+                prefix
+                for prefix in (
+                    "kwiktrip",
+                    "kwikstar",
+                    "circlek",
+                    "maverik",
+                    "roadranger",
+                    "allsups",
+                    "speedway",
+                    "caseys",
+                    "chevron",
+                )
+                if normalized.startswith(prefix)
+            ),
+            None,
+        )
+        if brand is None:
+            return None
     number = re.search(r"#\s*0*(\d+)", name) if branch is None else None
     branch = int(number[1]) if number else branch
     if branch:
@@ -234,7 +253,40 @@ def read_reviews(path):
         return results
 
 
-def prepare_catalog(grouped, records, reviews):
+def operator_branch_locations(paths):
+    locations = defaultdict(set)
+    for path in paths:
+        with path.open(encoding="utf-8") as stream:
+            data = json.load(stream)
+        if data.get("type") != "FeatureCollection":
+            raise ValueError(f"{path.name} is not a GeoJSON FeatureCollection.")
+        for feature in data["features"]:
+            properties = feature["properties"]
+            geometry = feature.get("geometry")
+            state = properties.get("addr:state")
+            city = properties.get("addr:city")
+            name = properties.get("name")
+            ref = str(properties.get("ref", "")).removesuffix("_fuel")
+            if (
+                properties.get("addr:country") != "US"
+                or state not in US_STATES
+                or not city
+                or not name
+                or not ref.isascii()
+                or not ref.isdigit()
+                or not geometry
+                or geometry.get("type") != "Point"
+            ):
+                continue
+            key = branch_key(name, city, state, int(ref))
+            if key is not None:
+                point = Point(*geometry["coordinates"])
+                if point != Point(0, 0):
+                    locations[key].add((point, f"All the Places: {path.stem}"))
+    return locations
+
+
+def prepare_catalog(grouped, records, reviews, operator_locations=None):
     exact_locations = defaultdict(set)
     branch_locations = defaultdict(set)
     for name, city, state, branch, point, source in records:
@@ -244,6 +296,7 @@ def prepare_catalog(grouped, records, reviews):
             branch_locations[key].add((point, source))
 
     catalog = []
+    operator_locations = operator_locations or {}
     stats = dict(station_ids=len(grouped), us_ids=0, price_conflicts=0, unresolved=0)
     if reviews.keys() - grouped.keys():
         raise ValueError(
@@ -268,14 +321,15 @@ def prepare_catalog(grouped, records, reviews):
         stats["price_conflicts"] += prices[0] != prices[-1]
         branches = set()
         exact = set()
+        operator_matches = set()
         for row in rows:
-            branches.update(
-                branch_locations.get(branch_key(row.name, row.city, row.state), ())
-            )
+            key = branch_key(row.name, row.city, row.state)
+            operator_matches.update(operator_locations.get(key, ()))
+            branches.update(branch_locations.get(key, ()))
             exact.update(
                 exact_locations.get(location_key(row.name, row.city, row.state), ())
             )
-        matches = branches or exact
+        matches = operator_matches or branches or exact
         points = {point for point, _ in matches}
         match = reviews.get(ident)
         if match is None and len(points) == 1:
@@ -312,12 +366,16 @@ def main():
     parser.add_argument("--bts", type=Path, action="append", default=[])
     parser.add_argument("--chain", type=Path, action="append", default=[])
     parser.add_argument("--reviewed", type=Path)
+    parser.add_argument("--places", type=Path, nargs="+", default=[])
     args = parser.parse_args()
     try:
         with args.prices.open(encoding="utf-8-sig", newline="") as stream:
             grouped = read_prices(stream)
         catalog, stats = prepare_catalog(
-            grouped, donor_records(args.bts, args.chain), read_reviews(args.reviewed)
+            grouped,
+            donor_records(args.bts, args.chain),
+            read_reviews(args.reviewed),
+            operator_branch_locations(args.places),
         )
         if not catalog:
             raise ValueError("No station coordinates matched.")

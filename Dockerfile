@@ -13,6 +13,8 @@ COPY manage.py pyproject.toml ./
 COPY config/ config/
 COPY routes/ routes/
 
+RUN FUELROUTE_DEBUG=1 python manage.py collectstatic --noinput
+
 USER fuelroute
 EXPOSE 8000
 CMD ["sh", "-ec", "python manage.py migrate --noinput && exec python manage.py runserver 0.0.0.0:8000"]

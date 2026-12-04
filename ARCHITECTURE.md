@@ -4,6 +4,8 @@
 
 Docker Compose runs one non-root Django process and keeps SQLite in a named volume. Django REST Framework validates the request and serializes the result. The map page calls the same endpoint with JavaScript and renders the returned route and stops with Leaflet. The source files and their prepared catalog are private inputs to the local import.
 
+The Docker build collects the map assets. WhiteNoise serves them with either debug setting.
+
 | Code | Responsibility |
 | --- | --- |
 | `routes/serializers.py`, `routes/views.py` | Validate locations, coordinate the request, and report results, errors, and timings |
@@ -16,7 +18,7 @@ Docker Compose runs one non-root Django process and keeps SQLite in a named volu
 
 ## Data and calls
 
-The dataset is processed once per import. A route request checks the catalog revision and reuses a process-local immutable STRtree. The revision and station rows are read in one SQLite transaction. A failed import leaves the old catalog usable.
+The dataset is processed once per import. Operator GeoJSON points take precedence over historical matches when the chain, branch number, city, and state agree. A route request checks the catalog revision and reuses a process-local immutable STRtree. The revision and station rows are read in one SQLite transaction. A failed import leaves the old catalog usable.
 
 Photon supplies US location coordinates. A normal cold request needs up to two geocoding calls and one directions call. Each successful geocode is cached for one day and each route for one hour. Caches, request spacing, and the station index live in one process. The application records external calls, station search time, and optimization time. Client-side map tiles are separate requests. See [live benchmarks](docs/BENCHMARKS.md).
 

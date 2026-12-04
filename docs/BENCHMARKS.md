@@ -18,3 +18,7 @@ python scripts/benchmark.py 'Los Angeles, California' 'New York, New York'
 ```
 
 Use `--url` when running on a different port. First-request time includes the public providers. Repeated times include response serialization and local HTTP transfer of the route geometry.
+
+## Expanded catalog check
+
+After importing 1,913 US stations, a cold Los Angeles–New York request took 4,539.61 ms in the application and returned 12 stops. Station search took 33.16 ms and optimization took 0.22 ms. Seattle–San Francisco took 4,578.13 ms and returned the route with an infeasible 548.556-mile fuel gap. Both requests made two geocoding calls and one routing call.

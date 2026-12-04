@@ -10,7 +10,12 @@ from django.test import SimpleTestCase, TestCase
 
 from routes.models import FuelStation, StationCatalog
 from routes.services.spatial import get_station_index
-from routes.services.station_data import FIELDS, prepare_catalog, read_prices
+from routes.services.station_data import (
+    FIELDS,
+    operator_branch_locations,
+    prepare_catalog,
+    read_prices,
+)
 from routes.services.types import Point
 
 
@@ -23,7 +28,7 @@ def price_fixture(*rows):
     return stream
 
 
-def demo_row(ident, *, price="3.75", longitude=-96.5):
+def station_row(ident, *, price="3.75", longitude=-96.5):
     return {
         "opis_id": ident,
         "name": "Synthetic stop",
@@ -38,6 +43,37 @@ def demo_row(ident, *, price="3.75", longitude=-96.5):
 
 
 class StationDataTests(SimpleTestCase):
+    def test_operator_coordinates_require_matching_branch_city_and_state(self):
+        grouped = read_prices(
+            price_fixture(
+                ["1", "KWIK TRIP #007", "Test road", "Test City", "WI", "1", "3.25"],
+                ["2", "KWIK TRIP #007", "Other road", "Other City", "WI", "1", "3.25"],
+            )
+        )
+        feature = {
+            "properties": {
+                "name": "Kwik Trip",
+                "addr:city": "TEST CITY",
+                "addr:state": "WI",
+                "addr:country": "US",
+                "ref": "007",
+            },
+            "geometry": {"type": "Point", "coordinates": [-89.0, 43.0]},
+        }
+        old_donor = ("Kwik Trip", "Test City", "WI", 7, Point(-88, 43), "Test donor")
+        with TemporaryDirectory() as directory:
+            source = Path(directory, "operator.geojson")
+            source.write_text(
+                json.dumps({"type": "FeatureCollection", "features": [feature]})
+            )
+            catalog, stats = prepare_catalog(
+                grouped, [old_donor], {}, operator_branch_locations([source])
+            )
+        self.assertEqual(stats["matched"], 1)
+        self.assertEqual(catalog[0]["opis_id"], 1)
+        self.assertEqual(catalog[0]["price"], "3.25000000")
+        self.assertEqual(catalog[0]["longitude"], -89)
+
     def test_duplicate_price_and_real_coordinate_donor_are_selected(self):
         grouped = read_prices(
             price_fixture(
@@ -103,13 +139,13 @@ class StationImportTests(TestCase):
             call_command("import_stations", str(filename), stdout=io.StringIO())
 
     def test_import_replaces_catalog_and_rebuilds_index_on_revision(self):
-        self.import_rows([demo_row(1)])
+        self.import_rows([station_row(1)])
         previous = StationCatalog.objects.get(pk=1).revision
         self.assertEqual(get_station_index().stations[0].opis_id, 1)
         with self.assertRaises(CommandError):
-            self.import_rows([demo_row(2), demo_row(2, price="NaN")])
+            self.import_rows([station_row(2), station_row(2, price="NaN")])
         self.assertEqual(StationCatalog.objects.get(pk=1).revision, previous)
         self.assertEqual(list(FuelStation.objects.values_list("pk", flat=True)), [1])
-        self.import_rows([demo_row(2)])
+        self.import_rows([station_row(2)])
         self.assertNotEqual(StationCatalog.objects.get(pk=1).revision, previous)
         self.assertEqual(get_station_index().stations[0].opis_id, 2)

@@ -28,6 +28,23 @@ def map_view(request):
     return render(request, "routes/map.html")
 
 
+def route_data(start, finish, route):
+    return {
+        "start": {"label": start.label, "coordinates": start.point.coordinates()},
+        "finish": {"label": finish.label, "coordinates": finish.point.coordinates()},
+        "route": {
+            "distance_miles": round(route.miles, 3),
+            "duration_seconds": round(route.duration_seconds, 1),
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [p.coordinates() for p in route.points],
+            },
+            "source": "OSRM / OpenStreetMap",
+        },
+        "map": {"url": reverse("route-map"), "format": "GeoJSON"},
+    }
+
+
 def purchase_data(purchase):
     station = purchase.candidate.station
     return {
@@ -103,20 +120,7 @@ def optimize_route(request):
         stops = [purchase_data(purchase) for purchase in plan.purchases]
         total_cost = sum((Decimal(stop["cost_usd"]) for stop in stops), Decimal("0.00"))
         result = {
-            "start": {"label": start.label, "coordinates": start.point.coordinates()},
-            "finish": {
-                "label": finish.label,
-                "coordinates": finish.point.coordinates(),
-            },
-            "route": {
-                "distance_miles": round(route.miles, 3),
-                "duration_seconds": round(route.duration_seconds, 1),
-                "geometry": {
-                    "type": "LineString",
-                    "coordinates": [p.coordinates() for p in route.points],
-                },
-                "source": "OSRM / OpenStreetMap",
-            },
+            **route_data(start, finish, route),
             "vehicle": {
                 "range_miles": int(RANGE_MILES),
                 "miles_per_gallon": int(MPG),
@@ -135,7 +139,6 @@ def optimize_route(request):
                 "station_access_miles_included": False,
                 "initial_fuel_cost_included": False,
             },
-            "map": {"url": reverse("route-map"), "format": "GeoJSON"},
         }
         status = 200
     except RouteError as exc:
@@ -143,14 +146,16 @@ def optimize_route(request):
         status = exc.status
     except InfeasibleTrip as exc:
         result = {
+            **route_data(start, finish, route),
             "error": {
                 "code": "no_feasible_fuel_plan",
                 "message": str(exc),
                 "from_mile": round(float(exc.from_mile), 3),
                 "next_opportunity_mile": round(float(exc.to_mile), 3),
+                "gap_miles": round(float(exc.to_mile - exc.from_mile), 3),
                 "available_range_miles": round(float(exc.available_miles), 3),
                 "station_catalog_size": coverage,
-            }
+            },
         }
         status = 422
 

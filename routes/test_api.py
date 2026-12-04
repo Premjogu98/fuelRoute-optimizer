@@ -1,5 +1,6 @@
 import io
 import json
+from http.client import IncompleteRead
 from unittest.mock import patch
 from urllib.error import HTTPError
 from uuid import uuid4
@@ -166,6 +167,27 @@ class RouteAPITests(TestCase):
         self.assertEqual(result.data["error"]["code"], "provider_unavailable")
 
     @patch("routes.services.routing.urlopen")
+    def test_truncated_provider_response(self, transport):
+        transport.side_effect = IncompleteRead(b'{"features":')
+        result = self.post()
+        self.assertEqual(result.status_code, 502)
+        self.assertEqual(result.data["error"]["code"], "provider_response")
+
+    @patch("routes.services.routing.urlopen")
+    def test_timeout_reading_router_error_body(self, transport):
+        body = response({"code": "NoRoute"})
+        with patch.object(body, "read", side_effect=TimeoutError):
+            error = HTTPError("https://example.invalid", 400, "No route", None, body)
+            transport.side_effect = [
+                response(place("Start", -100)),
+                response(place("Finish", -80)),
+                error,
+            ]
+            result = self.post()
+        self.assertEqual(result.status_code, 504)
+        self.assertEqual(result.data["error"]["code"], "provider_timeout")
+
+    @patch("routes.services.routing.urlopen")
     def test_missing_catalog_and_insufficient_coverage(self, transport):
         transport.side_effect = [
             response(place("Start", -100)),
@@ -180,6 +202,9 @@ class RouteAPITests(TestCase):
         self.assertEqual(result.status_code, 422, result.data)
         self.assertEqual(result.data["error"]["code"], "no_feasible_fuel_plan")
         self.assertEqual(result.data["error"]["available_range_miles"], 500)
+        self.assertEqual(result.data["error"]["gap_miles"], 760)
+        self.assertEqual(result.data["route"]["geometry"]["type"], "LineString")
+        self.assertNotIn("fuel", result.data)
 
     def test_map_template_and_static_assets(self):
         result = self.client.get(reverse("route-map"))

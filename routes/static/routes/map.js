@@ -33,9 +33,16 @@ if (typeof L === "undefined") {
       });
       const result = await response.json();
       if (!response.ok) {
+        if (result.error?.code === "no_feasible_fuel_plan") {
+          drawRoute(result, { color: "#aa5200", weight: 5, dashArray: "9 8" });
+          const { gap_miles, available_range_miles } = result.error;
+          statusLine.textContent = `No fuel plan in the catalog. The ${miles.format(gap_miles)}-mile gap exceeds the ${miles.format(available_range_miles)}-mile range.`;
+          return;
+        }
         throw new Error(result.error?.message || "The route could not be planned.");
       }
-      drawRoute(result);
+      drawRoute(result, { color: "#165b4b", weight: 5 });
+      showFuelPlan(result);
     } catch (error) {
       statusLine.textContent = error.message || "The route could not be planned.";
     } finally {
@@ -43,10 +50,14 @@ if (typeof L === "undefined") {
     }
   });
 
-  function drawRoute(result) {
-    L.geoJSON(result.route.geometry, { style: { color: "#165b4b", weight: 5 } }).addTo(layers);
+  function drawRoute(result, style) {
+    L.geoJSON(result.route.geometry, { style }).addTo(layers);
     marker(result.start.coordinates, result.start.label, "#167252");
     marker(result.finish.coordinates, result.finish.label, "#253b6a");
+    map.fitBounds(layers.getBounds(), { padding: [30, 30], maxZoom: 13 });
+  }
+
+  function showFuelPlan(result) {
     for (const stop of result.fuel.stops) {
       const description = `${stop.name}, ${stop.city}, ${stop.state} · mile ${miles.format(stop.mile)} · ${stop.gallons_purchased} gal · ${usd.format(stop.cost_usd)}`;
       marker(stop.coordinates, description, "#aa5200");
@@ -57,7 +68,6 @@ if (typeof L === "undefined") {
     const count = result.fuel.stops.length;
     stopSection.hidden = count === 0;
     statusLine.textContent = `${miles.format(result.route.distance_miles)} miles · ${count} fuel ${count === 1 ? "stop" : "stops"} · ${usd.format(result.fuel.total_cost_usd)} in fuel purchases`;
-    map.fitBounds(layers.getBounds(), { padding: [30, 30], maxZoom: 13 });
   }
 
   function marker([longitude, latitude], text, color) {

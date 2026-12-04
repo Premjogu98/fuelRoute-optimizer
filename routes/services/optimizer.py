@@ -57,6 +57,7 @@ def optimize(distance_miles, candidates, initial_gallons=CAPACITY):
 
     stops = list(best_at_position.values())
     positions = [stop.mile for stop in stops] + [distance_miles]
+    # A reachable finish caps the last purchase at the fuel needed to arrive.
     prices = [stop.station.price for stop in stops] + [Decimal(0)]
     previous = Decimal(0)
     available = initial_gallons * MPG
@@ -65,7 +66,6 @@ def optimize(distance_miles, candidates, initial_gallons=CAPACITY):
             raise InfeasibleTrip(previous, position, available)
         previous, available = position, RANGE_MILES
 
-    # The stack finds the first cheaper point ahead, including the terminal marker.
     cheaper = [None] * len(stops)
     stack = [len(stops)]
     for i in reversed(range(len(stops))):

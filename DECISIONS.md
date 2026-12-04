@@ -16,7 +16,7 @@ The verified fields are `OPIS Truckstop ID`, `Truckstop Name`, `Address`, `City`
 
 ## 4. Match coordinates locally and keep partial coverage visible
 
-Use published coordinates with a matching branch number, normalized city, and state when available. Exact normalized name, city, and state matching and reviewed OPIS coordinates are also supported. Reject ambiguous matches. The final local import produced 576 stations from 6,626 US IDs. This is partial coverage. A location with no verified coordinates cannot appear as a fueling option. For a conflicting price series, use the lower median of distinct observed prices. The source contains no observation date. [MIT coordinate data](https://github.com/MIT-HSCL/truckstop-resilience), [USDOT NTAD](https://catalog.data.gov/dataset/truck-stop-parking)
+Match operator coordinates by chain, branch number, city, and state. These matches take precedence over the historical sources, and reviewed OPIS coordinates can override either source. The operator feeds increased the local catalog from 576 to 1,913 of 6,626 US IDs. Ambiguous and unmatched stations are excluded. For conflicting prices, use the lower median of the distinct prices in the CSV, which has no observation date. [All the Places API](https://github.com/alltheplaces/alltheplaces/blob/master/API.md), [MIT coordinate data](https://github.com/MIT-HSCL/truckstop-resilience), [USDOT NTAD](https://catalog.data.gov/dataset/truck-stop-parking)
 
 ## 5. Use Photon, OSRM, and Leaflet
 
@@ -25,3 +25,7 @@ Photon resolves the start and finish. OSRM returns one full-geometry driving rou
 ## 6. Index stations and optimize the fixed route
 
 Shapely's STRtree narrows the station candidates and NumPy computes route envelopes and distances in arrays. The greedy optimizer uses an exchange argument under the projected-route model. A full prepaid tank and a zero minimum arrival reserve were chosen because the brief leaves both unspecified. A one-mile corridor is an approximation for candidate selection and does not estimate road detours. [Shapely 2.2.0](https://pypi.org/project/shapely/2.2.0/), [NumPy 2.5.5](https://pypi.org/project/numpy/2.5.5/)
+
+## 7. Serve map assets from the Docker image
+
+Run `collectstatic` at build time and serve the collected assets with WhiteNoise. The map works with debug disabled inside the same Django container. [WhiteNoise Django integration](https://whitenoise.readthedocs.io/en/stable/django.html)
