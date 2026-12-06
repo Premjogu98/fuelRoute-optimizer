@@ -37,3 +37,7 @@ Sorting `n` candidate positions costs O(n log n). A monotone stack computes the 
 ## Scope
 
 Optimality is limited to the imported stations and the returned driving route. Imported stations are in the United States. Both user inputs must resolve to the US. A road route may cross an international border depending on the provider. Sparse station coverage, disconnected endpoints, unavailable public providers, and invalid input produce explicit errors.
+
+## Go trip calculator
+
+The calculator in `go-app/` runs as two Go containers. Its frontend serves embedded assets and forwards same-origin API requests to the internal backend. The backend queries the selected router and calculates fuel from route distance, fuel economy, fuel onboard, and an optional idle burn rate. The frontend converts between metric and US units. The backend uses miles and US gallons to calculate fuel and costs at the price entered by the user. The standard map displays the OSRM route. The optional Google mode displays traffic-aware times as text. See the [Go calculator setup](go-app/README.md).

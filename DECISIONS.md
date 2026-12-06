@@ -29,3 +29,7 @@ Shapely's STRtree narrows the station candidates and NumPy computes route envelo
 ## 7. Serve map assets from the Docker image
 
 Run `collectstatic` at build time and serve the collected assets with WhiteNoise. The map works with debug disabled inside the same Django container. [WhiteNoise Django integration](https://whitenoise.readthedocs.io/en/stable/django.html)
+
+## 8. Use two Go services for the trip fuel calculator
+
+The frontend serves its embedded files and proxies to the backend on the Compose network. The backend uses the Go standard library, shares one HTTP client across requests, and limits the public OSRM instance to one uncached call per second. The optional Google mode requires a Routes API key and reports traffic-aware estimates without storing provider results. [Public OSRM policy](https://routing.openstreetmap.de/about.html) · [Google Routes API policies](https://developers.google.com/maps/documentation/routes/policies)

@@ -1,0 +1,25 @@
+name: fuelroute-go
+
+services:
+  backend:
+    build:
+      context: .
+      args:
+        SERVICE: backend
+    environment:
+      OSRM_URL: "${OSRM_URL:-https://routing.openstreetmap.de/routed-car}"
+      GOOGLE_ROUTES_KEY: "${GOOGLE_ROUTES_KEY:-}"
+    expose:
+      - "8080"
+
+  frontend:
+    build:
+      context: .
+      args:
+        SERVICE: frontend
+    environment:
+      BACKEND_URL: http://backend:8080
+    depends_on:
+      - backend
+    ports:
+      - "127.0.0.1:${FUELGO_PORT:-8018}:8080"
