@@ -3,3 +3,8 @@
 !go.mod
 !cmd/
 !cmd/**
+!Dockerfile.frontend
+!web/
+!web/**
+web/node_modules
+web/dist

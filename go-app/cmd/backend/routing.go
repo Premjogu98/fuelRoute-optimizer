@@ -9,6 +9,8 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -22,6 +24,16 @@ type route struct {
 	DurationSeconds float64         `json:"duration_seconds"`
 	StaticSeconds   *float64        `json:"no_traffic_seconds,omitempty"`
 	Geometry        json.RawMessage `json:"geometry,omitempty"`
+	DelaySeconds    *float64        `json:"traffic_delay_seconds,omitempty"`
+	Jams            []jam           `json:"traffic_sections,omitempty"`
+}
+
+// jam is a delayed stretch, given as positions in the route's coordinate list.
+type jam struct {
+	From      int     `json:"from"`
+	To        int     `json:"to"`
+	Magnitude int     `json:"magnitude"`
+	Delay     float64 `json:"delay_seconds"`
 }
 
 type cachedRoute struct {
@@ -184,6 +196,112 @@ func (p googleRouter) route(ctx context.Context, start, finish coordinate) (rout
 	return route{
 		Source: "Google Maps", Meters: got.DistanceMeters, DurationSeconds: dur.Seconds(), StaticSeconds: &withoutTraffic,
 	}, nil
+}
+
+// tomtomRouter returns routes that account for current traffic. Results are not cached.
+type tomtomRouter struct {
+	client *http.Client
+	key    string
+}
+
+func (p tomtomRouter) route(ctx context.Context, start, finish coordinate) (route, error) {
+	address := fmt.Sprintf("https://api.tomtom.com/routing/1/calculateRoute/%.6f,%.6f:%.6f,%.6f/json?traffic=true&travelMode=car&computeTravelTimeFor=all&sectionType=traffic",
+		start.Lat, start.Lng, finish.Lat, finish.Lng)
+	// This API version reads the key only from the query string.
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address+"&key="+url.QueryEscape(p.key), nil)
+	if err != nil {
+		return route{}, errors.New("could not build the TomTom request")
+	}
+	var data struct {
+		Routes []struct {
+			Summary struct {
+				LengthInMeters, TravelTimeInSeconds, TrafficDelayInSeconds, NoTrafficTravelTimeInSeconds float64
+			}
+			Legs []struct {
+				Points []struct{ Latitude, Longitude float64 }
+			}
+			Sections []struct {
+				SectionType                                      string
+				StartPointIndex, EndPointIndex, MagnitudeOfDelay int
+				DelayInSeconds                                   float64
+			}
+		}
+		DetailedError struct{ Code string }
+	}
+	status, err := fetchJSON(p.client, req, &data)
+	if status == http.StatusForbidden || status == http.StatusUnauthorized {
+		return route{}, &apiError{http.StatusBadGateway, "TomTom refused the request. Check the API key and its monthly allowance, or use standard routing."}
+	}
+	if err != nil {
+		// Transport errors quote the URL, which holds the key.
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			err = urlErr.Err
+		}
+		return route{}, err
+	}
+	if status == http.StatusBadRequest && (data.DetailedError.Code == "NO_ROUTE_FOUND" || data.DetailedError.Code == "MAP_MATCHING_FAILURE") {
+		return route{}, &apiError{http.StatusUnprocessableEntity, "No driving route was found between those points."}
+	}
+	if status != http.StatusOK || len(data.Routes) == 0 {
+		return route{}, errors.New("TomTom returned an error")
+	}
+	got := data.Routes[0]
+	var line [][2]float64
+	for _, leg := range got.Legs {
+		for _, point := range leg.Points {
+			line = append(line, [2]float64{point.Longitude, point.Latitude})
+		}
+	}
+	sum := got.Summary
+	if len(line) < 2 || !validNumber(sum.LengthInMeters) || !validNumber(sum.TravelTimeInSeconds) ||
+		!validNumber(sum.TrafficDelayInSeconds) || !validNumber(sum.NoTrafficTravelTimeInSeconds) {
+		return route{}, errors.New("invalid TomTom route")
+	}
+	var jams []jam
+	for _, s := range got.Sections {
+		if s.SectionType == "TRAFFIC" && s.StartPointIndex >= 0 && s.EndPointIndex > s.StartPointIndex && s.EndPointIndex < len(line) {
+			jams = append(jams, jam{s.StartPointIndex, s.EndPointIndex, s.MagnitudeOfDelay, s.DelayInSeconds})
+		}
+	}
+	geometry, err := json.Marshal(map[string]any{"type": "LineString", "coordinates": line})
+	if err != nil {
+		return route{}, err
+	}
+	return route{
+		Source: "TomTom live traffic", Meters: sum.LengthInMeters, DurationSeconds: sum.TravelTimeInSeconds,
+		StaticSeconds: &sum.NoTrafficTravelTimeInSeconds, DelaySeconds: &sum.TrafficDelayInSeconds, Geometry: geometry, Jams: jams,
+	}, nil
+}
+
+// tile fetches one traffic flow picture. The browser never sees the key.
+func (p tomtomRouter) tile(w http.ResponseWriter, r *http.Request) {
+	z, zErr := strconv.Atoi(r.PathValue("z"))
+	x, xErr := strconv.Atoi(r.PathValue("x"))
+	y, yErr := strconv.Atoi(r.PathValue("y"))
+	if zErr != nil || xErr != nil || yErr != nil || z < 0 || z > 22 || x < 0 || y < 0 || x >= 1<<z || y >= 1<<z {
+		reject(w, http.StatusBadRequest, "That map tile does not exist.")
+		return
+	}
+	address := fmt.Sprintf("https://api.tomtom.com/traffic/map/4/tile/flow/relative0/%d/%d/%d.png?key=%s", z, x, y, url.QueryEscape(p.key))
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, address, nil)
+	if err != nil {
+		reject(w, http.StatusBadGateway, "Traffic is unavailable.")
+		return
+	}
+	res, err := p.client.Do(req)
+	if err != nil {
+		reject(w, http.StatusBadGateway, "Traffic is unavailable.")
+		return
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK || res.Header.Get("Content-Type") != "image/png" {
+		reject(w, http.StatusBadGateway, "Traffic is unavailable.")
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "private, max-age=60")
+	_, _ = io.Copy(w, io.LimitReader(res.Body, 1<<20))
 }
 
 func validNumber(value float64) bool {

@@ -24,7 +24,8 @@ func main() {
 		log.Fatal("BACKEND_URL must be an HTTP URL")
 	}
 	proxy := &httputil.ReverseProxy{
-		Rewrite: func(req *httputil.ProxyRequest) { req.SetURL(target) },
+		Rewrite:        func(req *httputil.ProxyRequest) { req.SetURL(target) },
+		ModifyResponse: gzipResponse,
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
 			log.Printf("backend unavailable: %v", err)
 			w.Header().Set("Content-Type", "application/json")
@@ -36,11 +37,16 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	files, err := static(web)
+	if err != nil {
+		log.Fatal(err)
+	}
 	mux := http.NewServeMux()
 	mux.Handle("GET /api/health", proxy)
 	mux.Handle("GET /api/options", proxy)
 	mux.Handle("POST /api/trip", proxy)
-	mux.Handle("GET /", http.FileServerFS(web))
+	mux.Handle("GET /api/traffic/", proxy)
+	mux.Handle("GET /", files)
 	server := &http.Server{
 		Addr: ":8080", Handler: mux, ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second,

@@ -119,8 +119,11 @@ func handler(providers map[string]router) http.Handler {
 		send(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("GET /api/options", func(w http.ResponseWriter, _ *http.Request) {
-		send(w, http.StatusOK, map[string]bool{"google_traffic": providers["google"] != nil})
+		send(w, http.StatusOK, map[string]bool{"google_traffic": providers["google"] != nil, "tomtom_traffic": providers["tomtom"] != nil})
 	})
+	if tomtom, ok := providers["tomtom"].(tomtomRouter); ok {
+		mux.HandleFunc("GET /api/traffic/{z}/{x}/{y}", tomtom.tile)
+	}
 	mux.HandleFunc("POST /api/trip", func(w http.ResponseWriter, r *http.Request) {
 		defer r.Body.Close()
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
@@ -155,13 +158,13 @@ func handler(providers map[string]router) http.Handler {
 		if req.Provider == "" {
 			req.Provider = "osrm"
 		}
-		if req.Provider != "osrm" && req.Provider != "google" {
-			reject(w, http.StatusBadRequest, "Choose standard routing or Google traffic.")
+		if req.Provider != "osrm" && req.Provider != "google" && req.Provider != "tomtom" {
+			reject(w, http.StatusBadRequest, "Choose standard routing or live traffic.")
 			return
 		}
 		provider := providers[req.Provider]
 		if provider == nil {
-			reject(w, http.StatusServiceUnavailable, "Google traffic is not configured on the server.")
+			reject(w, http.StatusServiceUnavailable, "That live traffic provider is not configured on the server.")
 			return
 		}
 		result, err := provider.route(r.Context(), start, finish)
@@ -195,6 +198,9 @@ func main() {
 	providers := map[string]router{"osrm": newOSRM(client, base)}
 	if key := os.Getenv("GOOGLE_ROUTES_KEY"); key != "" {
 		providers["google"] = googleRouter{client: client, key: key}
+	}
+	if key := os.Getenv("TOMTOM_API_KEY"); key != "" {
+		providers["tomtom"] = tomtomRouter{client: client, key: key}
 	}
 	server := &http.Server{
 		Addr: ":8080", Handler: handler(providers),

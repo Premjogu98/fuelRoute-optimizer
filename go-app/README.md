@@ -12,19 +12,30 @@ docker compose up --build -d
 curl -fsS http://127.0.0.1:8018/api/health
 ```
 
-Open [localhost:8018](http://127.0.0.1:8018/) and select **Load example**, or paste two latitude/longitude pairs from Google Maps. Use **Pick on map** to set either point on the standard map or **Swap points** to reverse them. Tank capacity, arrival reserve, and idling are under **Tank size, reserve, and idling**.
+Open [localhost:8018](http://127.0.0.1:8018/) and select **Try Mumbai to Goa** (it fills a labelled sample price), or paste two latitude/longitude pairs from Google Maps. Use the pin button to set either point on the standard map or **Swap** to reverse them. Tank capacity, arrival reserve, and idling are under **Tank size, reserve and idling**.
 
-Use **Plan a trip** to jump to the form. Switch routing providers under **Routing settings**.
+The app has a home page with a demo drive and sliders, and a trip planner. It uses a light theme only, honours reduced-motion preferences, and serves the Inter and Space Grotesk fonts locally. [Font license](web/public/fonts-license.txt) When a TomTom or Google key is configured, switch providers under **Routing settings**.
 
-The header’s animated road scene can be paused. It starts paused when your device requests reduced motion and stops rendering when it scrolls out of view.
+Start and destination take a place name or `latitude, longitude`. Place names are sent from your browser to [Photon](https://photon.komoot.io/), and map tiles come from [OpenFreeMap](https://openfreemap.org/). Both are public services for light use.
 
-The startup animation is non-blocking. The route loader appears only while a calculation is pending. The UI honours reduced-motion preferences and uses a local Manrope font. [Loading guidance](https://www.carbondesignsystem.com/building-blocks/core/components/loading/guidelines) · [Reduced motion](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/%40media/prefers-reduced-motion) · [Font license](cmd/frontend/web/manrope-OFL.txt)
+After calculating a standard route, play, pause, or scrub through the drive at 0.5× to 4×, in 2D or 3D, with a car or motorbike icon. Fuel stop markers show how far each tank reaches; they are not station locations.
 
-After calculating a standard route, use **Preview the drive** to play, pause, or scrub through the route with a car or motorbike icon. The icon is a display setting. The preview runs in the browser using the displayed route. [Google Maps route-preview reference](https://support.google.com/maps/answer/144339) · [Leaflet marker API](https://leafletjs.com/reference.html#marker-setlatlng)
+The country selector sets the currency, default units, and example route. **India** defaults to kilometres, litres, and INR. **United States** defaults to miles, US gallons, and USD. Distance and fuel units can be switched independently. The app converts the inputs and result in place using the route already on the map. Each currency keeps the price you typed for it.
 
-The country selector sets the currency, default units, and example route. **India** defaults to kilometres, litres, and INR. **United States** defaults to miles, US gallons, and USD. Distance and fuel units can be switched independently. The app converts the inputs and result in place using the route already on the map. Switching countries clears the old price so you can enter a price in the new currency.
+The backend is reachable through the frontend on the Compose network. The frontend gzips text files and API replies, and lets browsers cache the hashed build files. Each runtime image contains a Go binary, and the backend also has TLS certificates. The Go code uses the standard library. The frontend is React 19 and MapLibre GL JS in [web/](web/), built with Vite inside Docker and embedded in the Go frontend binary.
 
-The backend is reachable through the frontend on the Compose network. Both runtime images contain a Go binary and TLS certificates. The Go code uses the standard library. The browser uses HTML, CSS, JavaScript, and Leaflet.
+## Frontend development
+
+With the Compose stack running and Node 24 installed:
+
+```bash
+cd web
+npm ci
+npm test
+npm run dev
+```
+
+The Vite dev server proxies `/api` to port 8018. `cmd/frontend/web/index.html` is a placeholder so Go commands work without a Node build.
 
 ## Traffic and fuel
 
@@ -32,7 +43,9 @@ Standard routing uses OSRM and estimates driving fuel from the route distance an
 
 Enter your local price per litre or US gallon to see both the estimated value of the fuel the trip will consume and what you’ll spend on the fuel you still need to buy. The same price applies to each unit of fuel in the estimate.
 
-To enable live traffic, put an API key for a billing-enabled Google Routes API project in the local `.env` as `GOOGLE_ROUTES_KEY`, then recreate the backend. The Google option displays a traffic-aware ETA and a no-traffic comparison in the results panel. Fuel calculations can use the optional idling inputs. [Google Routes traffic](https://developers.google.com/maps/documentation/routes/traffic-model) · [Usage and billing](https://developers.google.com/maps/documentation/routes/usage-and-billing)
+For free live traffic, create a [TomTom developer](https://developer.tomtom.com/) key (the [pricing page](https://docs.tomtom.com/pricing) listed 20,000 free routing requests a month with no card on December 8, 2026), set `TOMTOM_API_KEY` in `go-app/.env`, then run `docker compose up -d --build`. The planner then uses live traffic by default, colours road traffic and delays on the map, and draws the route; switch under **Routing settings**.
+
+As an alternative, put an API key for a billing-enabled Google Routes API project in the local `.env` as `GOOGLE_ROUTES_KEY`, then recreate the backend. The Google option displays a traffic-aware ETA and a no-traffic comparison in the results panel. Fuel calculations can use the optional idling inputs. [Google Routes traffic](https://developers.google.com/maps/documentation/routes/traffic-model) · [Usage and billing](https://developers.google.com/maps/documentation/routes/usage-and-billing)
 
 ```bash
 docker compose up -d backend
@@ -64,4 +77,4 @@ go test -run='^$' -bench=. ./cmd/backend
 
 The tests use a mocked routing provider for concurrent requests. The benchmark measures the Go handler and fuel calculation in process.
 
-On the local Docker setup, the backend image measured 9.87 MB and the frontend image 9.62 MB. One live Los Angeles to San Diego request took 613 ms including routing. A batch of 32 warm requests with up to 16 in flight had an 11.78 ms median through the frontend. The separate in-process benchmark measured about 3.06 µs per calculation with a mocked router.
+On the local Docker setup, the backend image measured 9.87 MB. One live Los Angeles to San Diego request took 613 ms including routing. A batch of 32 warm requests with up to 16 in flight had an 11.78 ms median through the frontend. The separate in-process benchmark measured about 3.06 µs per calculation with a mocked router.

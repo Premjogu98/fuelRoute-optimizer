@@ -1,0 +1,4 @@
+Inter and Space Grotesk are used under the SIL Open Font License 1.1.
+https://openfontlicense.org/
+https://github.com/rsms/inter
+https://github.com/floriankarsten/space-grotesk
