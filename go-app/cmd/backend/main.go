@@ -119,10 +119,13 @@ func handler(providers map[string]router) http.Handler {
 		send(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("GET /api/options", func(w http.ResponseWriter, _ *http.Request) {
-		send(w, http.StatusOK, map[string]bool{"google_traffic": providers["google"] != nil, "tomtom_traffic": providers["tomtom"] != nil})
+		send(w, http.StatusOK, map[string]bool{
+			"google_traffic": providers["google"] != nil, "tomtom_traffic": providers["tomtom"] != nil, "stations": providers["tomtom"] != nil,
+		})
 	})
 	if tomtom, ok := providers["tomtom"].(tomtomRouter); ok {
 		mux.HandleFunc("GET /api/traffic/{z}/{x}/{y}", tomtom.tile)
+		mux.HandleFunc("GET /api/stations", tomtom.stations)
 	}
 	mux.HandleFunc("POST /api/trip", func(w http.ResponseWriter, r *http.Request) {
 		defer r.Body.Close()
@@ -203,10 +206,12 @@ func main() {
 		providers["tomtom"] = tomtomRouter{client: client, key: key}
 	}
 	server := &http.Server{
-		Addr: ":8080", Handler: handler(providers),
+		Addr: ":8080", Handler: withLimits(handler(providers)),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
 		WriteTimeout: 16 * time.Second, IdleTimeout: 60 * time.Second,
 	}
 	log.Printf("backend listening on %s", server.Addr)
-	log.Fatal(server.ListenAndServe())
+	if err := serve(server); err != nil {
+		log.Fatal(err)
+	}
 }

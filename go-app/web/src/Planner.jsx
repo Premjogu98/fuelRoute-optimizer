@@ -2,6 +2,8 @@ import maplibregl from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { pin, turn, useMap, vehicleMarker } from "./map.js";
 import { searchPlaces } from "./places.js";
+import { decodeTrip, encodeTrip, loadVehicle, saveVehicle } from "./share.js";
+import { stationsAlong } from "./stations.js";
 import { vehicle3d } from "./vehicle3d.js";
 import {
   convertValues, countries, distanceFactors, formatDuration, fuelFactors, fuelLabel, fuelPlan, parsePoint, samplePrice, track,
@@ -70,13 +72,24 @@ function Place({ id, label, place, error, picking, canPick, onChange, onPick }) 
   );
 }
 
+// A shared link wins over the vehicle remembered in this browser.
+function startingPoint() {
+  const link = decodeTrip(location.hash);
+  const saved = link ?? loadVehicle();
+  const country = saved?.country ?? "IN";
+  const units = { distance: saved?.distance ?? countries[country].distance, fuel: saved?.fuel ?? countries[country].fuel };
+  const values = { ...initial, ...countries[country].defaults, price: samplePrice(countries[country], units.fuel), ...saved?.values };
+  return { link, country, units, values, sample: saved?.values.price === undefined, touched: Object.keys(saved?.values ?? {}) };
+}
+
 export default function Planner({ hidden, quick, onQuickDone }) {
-  const [country, setCountry] = useState("IN");
-  const [units, setUnits] = useState({ distance: "km", fuel: "L" });
+  const [start] = useState(startingPoint);
+  const [country, setCountry] = useState(start.country);
+  const [units, setUnits] = useState(start.units);
   // What the user typed, and the units they typed it in.
-  const [base, setBase] = useState({ values: initial, units: { distance: "km", fuel: "L" } });
+  const [base, setBase] = useState({ values: start.values, units: start.units });
   // True while the price field holds the sample price, not the user's.
-  const [sample, setSample] = useState(true);
+  const [sample, setSample] = useState(start.sample);
   const [from, setFrom] = useState(emptyPlace);
   const [to, setTo] = useState(emptyPlace);
   // Null until the user or the server's settings choose one.
@@ -94,9 +107,14 @@ export default function Planner({ hidden, quick, onQuickDone }) {
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [vehicle, setVehicle] = useState("car");
-  const [container, holder, mapProblem] = useMap({ center: countries.IN.center, zoom: countries.IN.zoom });
+  const [canSearch, setCanSearch] = useState(false);
+  // Null before searching; otherwise stations grouped by the point they come before.
+  const [stations, setStations] = useState(null);
+  const [searching, setSearching] = useState(false);
+  const [copied, setCopied] = useState("");
+  const [container, holder, mapProblem] = useMap({ center: countries[start.country].center, zoom: countries[start.country].zoom });
   const prices = useRef({});
-  const touched = useRef(new Set());
+  const touched = useRef(new Set(start.touched.filter((key) => vehicleKeys.includes(key))));
   const run = useRef(0);
   const dock = useRef(null);
   const car = useRef(null);
@@ -131,6 +149,7 @@ export default function Planner({ hidden, quick, onQuickDone }) {
     loadOptions().then((o) => {
       setGoogle(Boolean(o.google_traffic));
       setTomtom(Boolean(o.tomtom_traffic));
+      setCanSearch(Boolean(o.stations));
       setProvider((old) => old ?? (o.tomtom_traffic ? "tomtom" : "osrm"));
     });
   }, []);
@@ -138,6 +157,60 @@ export default function Planner({ hidden, quick, onQuickDone }) {
   useEffect(() => {
     if (!hidden) holder?.map.resize();
   }, [hidden, holder]);
+
+  // Only values the user set are worth remembering; the sample price never is.
+  useEffect(() => {
+    const kept = Object.fromEntries(Object.entries(values).filter(([key]) =>
+      vehicleKeys.includes(key) ? touched.current.has(key) : key === "price" ? !sample : true));
+    saveVehicle(country, units, kept);
+  }, [country, units, base, sample]);
+
+  // Run a shared trip once.
+  useEffect(() => {
+    if (!start.link) return;
+    setFrom(start.link.from);
+    setTo(start.link.to);
+    calculate(start.link.from, start.link.to);
+  }, []);
+
+  // Stations belong to one route and one set of tank values.
+  useEffect(() => { setStations(null); setCopied(""); }, [route, base, units]);
+
+  // Where fuel runs low: each stop, or the reserve point when one fill is enough.
+  const targets = road && plan && plan.buy > 0
+    ? (plan.stops.length ? plan.stops : plan.reach > 0 && plan.reach < route.miles ? [plan.reach] : []).slice(0, 5)
+    : [];
+
+  async function findStations() {
+    setSearching(true);
+    try {
+      const groups = [];
+      for (const mile of targets) {
+        // Search a little before the target, so the results are reachable.
+        const [lng, lat] = road.at(Math.max(0, mile - 4) / route.miles);
+        const response = await fetch(`/api/stations?lat=${lat}&lng=${lng}`, { signal: AbortSignal.timeout(15000) });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error);
+        groups.push({ mile, found: stationsAlong(road, data.stations, mile / route.miles) });
+      }
+      setStations(groups);
+    } catch (error) {
+      setStations({ error: error.message || "Petrol station search is unavailable right now." });
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  async function share() {
+    const link = `${location.origin}/#planner?${encodeTrip({ from, to, country, units, values, sample })}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied("Link copied");
+    } catch {
+      history.replaceState(null, "", link);
+      setCopied("Copy the link from the address bar");
+    }
+  }
 
   // A different endpoint or provider makes the drawn route wrong, so it goes.
   function clearRoute() {
@@ -330,6 +403,9 @@ export default function Planner({ hidden, quick, onQuickDone }) {
     }
     plan.stops.forEach((mile, i) => marks.push(["f", String(i + 1), `Refuel by here: stop ${i + 1} at ${distance(mile)}`, road.at(mile / route.miles)]));
   }
+  if (Array.isArray(stations)) {
+    stations.flatMap((group) => group.found).forEach((s) => marks.push(["s", "⛽", `${s.name}, ${distance(s.fraction * route.miles)} along the route`, [s.lng, s.lat]]));
+  }
   const markKey = JSON.stringify(marks);
   useEffect(() => {
     if (!holder) return;
@@ -426,7 +502,7 @@ export default function Planner({ hidden, quick, onQuickDone }) {
     else if (plan.needed === null) advice = "Your reserve takes up the whole tank, so no stop can cover the trip. Lower the reserve.";
     else if (plan.needed > 0) {
       advice = `One tank is not enough. Fill up before leaving, then plan at least ${plan.needed} fuel stop${plan.needed > 1 ? "s" : ""}`
-        + ` (blue markers show how far you can get, not stations). Refuel first within ${distance(plan.stops[0])}.`;
+        + ` (blue markers show how far each tank reaches). Refuel first within ${distance(plan.stops[0])}.`;
     } else if (plan.reach > 0) advice = `Add ${volume(plan.buy)} before leaving. Without it you reach your reserve after ${distance(plan.reach)}.`;
     else advice = `Add ${volume(plan.buy)} before leaving. You are already at or below your reserve.`;
   }
@@ -542,6 +618,30 @@ export default function Planner({ hidden, quick, onQuickDone }) {
                   </small></div>
                 <div className="kpi"><span>Arrive with</span><b><Roll text={volume(plan.arrive)} /></b><small>Leave with {volume(plan.leave)}</small></div>
                 <div className={`advice${plan.buy > 0 ? " warn" : ""}`}>{advice}</div>
+                <div className="actions">
+                  {canSearch && targets.length > 0 && !Array.isArray(stations) && (
+                    <button type="button" className="text-btn" disabled={searching} onClick={findStations}>
+                      {searching ? "Searching" : "Find petrol stations on the way"}
+                    </button>
+                  )}
+                  <button type="button" className="text-btn" onClick={share}>Copy trip link</button>
+                  <span role="status">{copied || stations?.error}</span>
+                </div>
+                {Array.isArray(stations) && (
+                  <ul className="stations">
+                    {stations.map((group, i) => (
+                      <li key={group.mile}>
+                        <b>{plan.stops.length ? `Before stop ${i + 1}` : "Before your reserve"} ({distance(group.mile)})</b>
+                        {group.found.length === 0 && <span>No station found on this stretch. Fill up earlier.</span>}
+                        {group.found.map((s) => (
+                          <button type="button" key={`${s.lat},${s.lng}`} onClick={() => holder?.map.flyTo({ center: [s.lng, s.lat], zoom: 14 })}>
+                            {s.name}<small>{distance(s.fraction * route.miles)}, {s.address}</small>
+                          </button>
+                        ))}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
               {road && (
                 <div className="play">

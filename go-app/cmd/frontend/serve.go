@@ -117,3 +117,20 @@ func gzipResponse(res *http.Response) error {
 	res.Header.Set("Content-Length", strconv.Itoa(len(data)))
 	return nil
 }
+
+// The page may load only itself, the map tiles and place search. MapLibre needs blob workers.
+const policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+	"img-src 'self' data: blob: https://tiles.openfreemap.org; font-src 'self'; worker-src blob:; " +
+	"connect-src 'self' https://tiles.openfreemap.org https://photon.komoot.io; " +
+	"object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+
+func secure(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		header := w.Header()
+		header.Set("Content-Security-Policy", policy)
+		header.Set("X-Content-Type-Options", "nosniff")
+		header.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		header.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		next.ServeHTTP(w, r)
+	})
+}

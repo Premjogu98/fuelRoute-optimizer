@@ -20,7 +20,7 @@ const flow = [
 ];
 
 const questions = [
-  ["Does FuelRoute find petrol stations?", "No. It tells you how far each tank reaches. Choose a station before that point."],
+  ["Does FuelRoute find petrol stations?", "With a TomTom key, yes: after calculating, search for stations close to your road, before each point where fuel runs low. Check opening hours yourself."],
   ["Are the fuel prices live?", "No. The filled-in price is a sample. Type the price at your local pump to get a useful cost."],
   ["What is the arrival reserve?", "Fuel you want left when you get there, as a margin for detours and queues. The trip is planned so you do not go below it."],
   ["Why is my real use different?", "Traffic, load, hills, air conditioning and driving style all change fuel economy. Use the figure you actually get, not the brochure one."],

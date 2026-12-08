@@ -428,3 +428,14 @@ label,.text-btn,summary,.suggest button,.tabs button,.tabs .ink span,.seg select
 .traffic-key i{width:14px;height:5px;border-radius:3px}
 .traffic-key .hint{font-weight:500;color:var(--muted)}
 @media(max-width:640px){.traffic-key{top:auto;bottom:34px;left:10px;right:auto}.traffic-key .hint{display:none}}
+
+.actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 20px;align-items:center;margin-block:-6px}
+.actions .text-btn{padding:6px 0}
+.actions span{font-size:var(--fs-small);font-weight:700;color:var(--muted)}
+.stations{grid-column:1/-1;display:flex;gap:16px;overflow-x:auto;margin:0;padding:0 0 4px;list-style:none;overscroll-behavior-x:contain}
+.stations li{display:flex;flex-direction:column;gap:4px;min-width:220px;flex:1;font-size:var(--fs-small)}
+.stations button{text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:6px 10px;font-weight:700;font-size:var(--fs-label);cursor:pointer}
+.stations small{display:block;font-weight:500;color:var(--muted);font-size:var(--fs-small);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:34ch}
+.pin.s{background:#fff;color:#0e1420;border-color:#047857;font-size:calc(var(--pin)*.5)}
+.dock>.results{max-height:min(46vh,420px);overflow-y:auto}
+@media(max-width:980px){.dock>.results{max-height:none}.stations{flex-direction:column}}

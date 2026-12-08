@@ -5,7 +5,7 @@ import { Drive, driveTime, Intro, introTime } from "./Transitions.jsx";
 import { Logo, reducedMotion } from "./ui.jsx";
 
 const views = [["home", "Home"], ["planner", "Trip planner"]];
-const current = () => (location.hash === "#planner" ? "planner" : "home");
+const current = () => (/^#planner(\?|$)/.test(location.hash) ? "planner" : "home");
 
 export default function App() {
   const [view, setView] = useState(current);

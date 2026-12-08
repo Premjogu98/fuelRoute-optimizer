@@ -18,11 +18,19 @@ The app has a home page with a demo drive and sliders, and a trip planner. It us
 
 Start and destination take a place name or `latitude, longitude`. Place names are sent from your browser to [Photon](https://photon.komoot.io/), and map tiles come from [OpenFreeMap](https://openfreemap.org/). Both are public services for light use.
 
-After calculating a standard route, play, pause, or scrub through the drive at 0.5× to 4×, in 2D or 3D, with a car or motorbike icon. Fuel stop markers show how far each tank reaches; they are not station locations.
+After calculating a standard route, play, pause, or scrub through the drive at 0.5× to 4×, in 2D or 3D, with a car or motorbike icon. Fuel stop markers show how far each tank reaches.
 
 The country selector sets the currency, default units, and example route. **India** defaults to kilometres, litres, and INR. **United States** defaults to miles, US gallons, and USD. Distance and fuel units can be switched independently. The app converts the inputs and result in place using the route already on the map. Each currency keeps the price you typed for it.
 
 The backend is reachable through the frontend on the Compose network. The frontend gzips text files and API replies, and lets browsers cache the hashed build files. Each runtime image contains a Go binary, and the backend also has TLS certificates. The Go code uses the standard library. The frontend is React 19 and MapLibre GL JS in [web/](web/), built with Vite inside Docker and embedded in the Go frontend binary.
+
+## Stations, sharing and limits
+
+With `TOMTOM_API_KEY` set, **Find petrol stations on the way** searches near each point where fuel runs low and keeps stations within 700 m of the route. The [pricing page](https://docs.tomtom.com/pricing) listed 2,500 free Search API requests a month on December 8, 2026, so searches run only on request.
+
+**Copy trip link** puts the endpoints and vehicle values in the URL. The vehicle is also kept in the browser's local storage.
+
+The backend limits each visitor per minute (30 trips, 20 station searches, 600 traffic tiles) and caps each day (600, 80 and 6,000). Counters are in memory and reset on restart.
 
 ## Frontend development
 

@@ -24,7 +24,10 @@ func main() {
 		log.Fatal("BACKEND_URL must be an HTTP URL")
 	}
 	proxy := &httputil.ReverseProxy{
-		Rewrite:        func(req *httputil.ProxyRequest) { req.SetURL(target) },
+		Rewrite: func(req *httputil.ProxyRequest) {
+			req.SetURL(target)
+			req.SetXForwarded()
+		},
 		ModifyResponse: gzipResponse,
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
 			log.Printf("backend unavailable: %v", err)
@@ -46,11 +49,14 @@ func main() {
 	mux.Handle("GET /api/options", proxy)
 	mux.Handle("POST /api/trip", proxy)
 	mux.Handle("GET /api/traffic/", proxy)
+	mux.Handle("GET /api/stations", proxy)
 	mux.Handle("GET /", files)
 	server := &http.Server{
-		Addr: ":8080", Handler: mux, ReadHeaderTimeout: 5 * time.Second,
+		Addr: ":8080", Handler: secure(mux), ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second,
 	}
 	log.Printf("frontend listening on %s", server.Addr)
-	log.Fatal(server.ListenAndServe())
+	if err := serve(server); err != nil {
+		log.Fatal(err)
+	}
 }

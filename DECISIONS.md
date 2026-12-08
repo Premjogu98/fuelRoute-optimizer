@@ -27,3 +27,7 @@ The owner supplied a prototype and asked for it to be made functional. It is por
 ## 7. TomTom for free live traffic
 
 The owner wanted live traffic at no cost. TomTom's pricing page listed 20,000 free routing requests a month with no card. The backend calls it with the key in the query string (the only form this API version accepted), removes the URL from errors, does not cache results, and returns the road line and traffic delay. It is the default when `TOMTOM_API_KEY` is set. TomTom's routing docs mention plotting routes on other suppliers' maps, but its legal terms could not be read, so confirm them before any public deployment.
+
+## 8. Station search, sharing and protection
+
+Stations use TomTom nearby search rather than the public Overpass server, whose policy discourages app use. Searches run on request because the free allowance is small. Trips are shared through the URL and the vehicle is kept in local storage, so no database or accounts are needed. Request limits are in memory, which suits a single backend instance. The frontend sends a Content Security Policy that allows only its own files, OpenFreeMap and Photon.

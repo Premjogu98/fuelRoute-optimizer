@@ -170,8 +170,19 @@ export function track(coordinates) {
     return { point: [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k], index: low };
   };
   const at = (fraction) => locate(fraction).point;
+  // The closest route vertex to a point: how far along it is, and how far off the road.
+  const nearest = (point) => {
+    let best = 0;
+    let off = Infinity;
+    coordinates.forEach((vertex, i) => {
+      const away = metres(vertex, point);
+      if (away < off) [best, off] = [i, away];
+    });
+    return { fraction: total[best] / (total.at(-1) || 1), metres: off };
+  };
   return {
     coordinates,
+    nearest,
     at,
     done: (fraction) => [...coordinates.slice(0, locate(fraction).index + 1), at(fraction)],
     heading: (fraction, back = 0.002, ahead = 0.002) => bearing(at(fraction - back), at(fraction + ahead)),
